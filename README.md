@@ -130,18 +130,21 @@ pyinstaller --onefile --windowed --name 校园网登录器 --icon 软件图标.i
 
 ## 致谢
 
-- **[HexBlank/HSTC-campus-login-android](https://github.com/HexBlank/HSTC-campus-login-android)**：校园网 CAS 统一认证（execution → 公钥 RSA 加密 → 表单提交 → 按标题判定）流程参考了该项目。
-- **开源组件**：图形界面 [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)、打包 [PyInstaller](https://pyinstaller.org/)、网络请求 [requests](https://requests.readthedocs.io/)、RSA 加密 [pycryptodome](https://www.pycryptodome.org/)、图片处理 [Pillow](https://python-pillow.org/)。
+- **[HexBlank/HSTC-campus-login-android](https://github.com/HexBlank/HSTC-campus-login-android)**：韩师校园网 CAS 统一认证 + Dr.COM eportal 登录流程与「请求绑定 WiFi 网络」的做法参考了该项目，电脑版与手机版均在此基础上扩展与重写。
+- **原桌面端 Scholar Tools（scholartools.exe）**：本项目的起点，手机版的域名分流思路、清单域名、DoH 接口与内嵌根证书（Scholar Root CA v1/v2）均来自该工具，手机端为免 root 移植实现。
+- **[ScholarTool 官方使用说明](https://scholartool.scholar.edu.cn/)**：根证书安装与基础使用流程参考。
+- **开源组件**：电脑版使用 [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)、[PyInstaller](https://pyinstaller.org/)、[requests](https://requests.readthedocs.io/)、[pycryptodome](https://www.pycryptodome.org/)、[Pillow](https://python-pillow.org/)；手机版基于 Android 平台 `VpnService`、`ConnectivityManager` 网络绑定、`AndroidCAStore` 系统 CA 信任库实现，纯 Java 无第三方依赖。
 - 感谢所有在真机上测试、反馈问题与建议的朋友。
 
 ## 免责声明
 
-1. **仅限学习与个人正常使用**：本项目为个人学习使用而编写，仅供在遵守国家法律法规、学校校园网管理规定的前提下用于个人正常上网，**不得用于任何商业用途、非法用途或干扰校园网正常秩序的行为**。
-2. **非学校官方项目**：本项目与韩山师范学院及校园网运营商均无任何关联，不代表任何官方立场；涉及的接口、域名等均来自公开登录页面，若相关方要求，可随时停止分发或删除。
-3. **账号与密码安全**：App 仅在本地使用 Windows DPAPI 加密保存账号密码，不落盘、不上传；请自行妥善保管账号密码，遵守学校关于校园网账号使用的规定，因账号外借、泄露、封禁等造成的后果由使用者自行承担。
-4. **服务可用性**：登录流程依赖校园网认证网关（hscas CAS / 门户 rz.hstc.edu.cn），本项目不对其可用性、稳定性、时效性做任何承诺，学校认证协议或网络策略变更后可能随时导致功能失效。
-5. **责任限制**：本软件按「现状」提供，不附带任何明示或暗示的担保。因使用或无法使用本软件造成的任何直接或间接损失（包括但不限于网络中断、账号异常、数据丢失、设备问题等），作者不承担任何责任。
-6. **版权与致谢**：本项目包含参考开源项目的内容，相关权利归各原作者所有；如涉及侵权，请联系删除。
+1. **仅限学习与个人正常使用**：本项目为个人学习网络编程与协议自动化（CAS / Dr.COM、Panabit、VpnService、DoH 等）而编写，仅供在遵守国家法律法规、学校校园网管理规定的前提下用于个人正常上网，**不得用于任何商业用途、非法用途或干扰校园网正常秩序的行为**。
+2. **非学校官方项目**：本项目与韩山师范学院、校园网运营商及 Scholar 服务方均无任何关联，不代表任何官方立场；涉及的接口、域名、证书等均来自公开登录页面与官方客户端，若相关方要求，可随时停止分发或删除。
+3. **账号与密码安全**：电脑版账号密码仅经 Windows DPAPI 加密（绑定本机当前 Windows 用户 + 附加熵）保存于本机注册表，手机版仅使用 Android Keystore AES-256-GCM 加密保存在本机并禁止备份；两端均不收集、不上传任何数据，不落盘凭证文件。请自行妥善保管账号密码，遵守学校关于校园网账号使用的规定，因账号外借、泄露、封禁等造成的后果由使用者自行承担。
+4. **根证书提示（手机版）**：为访问中转节点，手机版需手动信任内置的 Scholar Root CA v1/v2。安装该证书后，访问相关中转站点时流量会经过中转节点，其证书持有者具备对相应流量进行解密的条件；请自行确认是否接受这一风险，重要站点只用 HTTPS 访问，不使用时建议在系统设置中移除该证书。
+5. **服务可用性**：登录与分流依赖校园网认证网关（hscas CAS / 门户 rz.hstc.edu.cn）、VPN 认证网关（Panabit / rz1.hstc.edu.cn）、第三方 DoH 接口（doh.scholar.work）及中转节点，本项目不对其可用性、稳定性、时效性、准确性做任何承诺，认证协议、接口或校园网策略变更后可能随时失效。
+6. **责任限制**：本软件按「现状」提供，不附带任何明示或暗示的担保。因使用或无法使用本软件造成的任何直接或间接损失（包括但不限于网络中断、账号异常、数据丢失、设备问题等），作者不承担任何责任。
+7. **版权与致谢**：本项目包含参考开源项目、原桌面端工具与官方使用说明的内容，相关权利归各原作者所有；如涉及侵权，请联系删除。
 
 **使用本项目即表示您已阅读并同意以上声明；否则请勿下载、安装或使用。**
 
