@@ -25,6 +25,7 @@ import tempfile
 import subprocess
 
 任务名 = "校园网自动登录"
+定时任务名 = "校园网自动检测"
 
 # 旧版 V1.3 写入注册表 Run 键的启动项名称
 _旧版注册表项名 = "校园网.exe"
@@ -148,23 +149,78 @@ def _任务XML(命令, 参数, 用户标识):
     )
 
 
-def _构建执行命令():
+def _定时任务XML(命令, 参数, 用户标识):
+    """生成每 5 分钟重复触发的定时检测任务 XML：
+    静默探测，在线不弹通知，掉线时自动重新认证；普通权限运行，不占后台。"""
+    用户段 = "<UserId>{}</UserId>".format(用户标识) if 用户标识 else ""
+    xml = """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>校园网/VPN 掉线自动重连：每 5 分钟静默检测，在线不打扰，掉线自动重新认证</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT5M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2020-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      {用户段}
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <UseUnifiedSchedulingEngine>true</UseUnifiedSchedulingEngine>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT2M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{命令}</Command>
+      <Arguments>{参数}</Arguments>
+    </Exec>
+  </Actions>
+</Task>"""
+    return xml.format(用户段=用户段, 命令=_XML转义(命令), 参数=_XML转义(参数))
+
+
+def _构建执行命令(额外参数=""):
     """根据运行环境（打包 exe / 开发脚本）生成任务计划要执行的命令和参数"""
     if getattr(sys, "frozen", False):
         # 打包后：直接执行本 exe，静默模式
-        return sys.executable, "--silent"
+        参数 = "--silent" + ((" " + 额外参数) if 额外参数 else "")
+        return sys.executable, 参数
     # 开发环境：用 pythonw（无控制台窗口）执行 main.py
     python目录 = os.path.dirname(sys.executable)
     pythonw = os.path.join(python目录, "pythonw.exe")
     解释器 = pythonw if os.path.exists(pythonw) else sys.executable
     主程序 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.py")
-    return 解释器, '"{}" --silent'.format(主程序)
+    参数 = '"{}" --silent'.format(主程序) + ((" " + 额外参数) if 额外参数 else "")
+    return 解释器, 参数
 
 
-def _任务存在():
+def _任务存在(名称=任务名):
     """任务计划是否存在（不区分新旧版本）"""
     try:
-        返回码, _ = _运行schtasks(["/query", "/tn", 任务名])
+        返回码, _ = _运行schtasks(["/query", "/tn", 名称])
         return 返回码 == 0
     except Exception:
         return False
@@ -234,28 +290,26 @@ def _清理旧版注册表项():
         pass
 
 
-def 设置自启动():
-    """创建自启动任务计划，返回 (是否成功, 说明)。
-    直接以普通权限创建（/f 覆盖式，重复设置无副作用）；
-    若被 V1.3 管理员创建的旧任务阻挡，自动弹一次 UAC 完成替换。"""
-    命令, 参数 = _构建执行命令()
-    xml内容 = _任务XML(命令, 参数, _当前用户标识())
+def _创建定时检测任务(命令, 用户标识):
+    """创建每 5 分钟静默检测的任务计划，返回 (成功, 输出)"""
+    参数 = "--silent --periodic"
+    xml内容 = _定时任务XML(命令, 参数, 用户标识)
     xml临时 = tempfile.NamedTemporaryFile(
         mode="w", suffix=".xml", delete=False, encoding="utf-16")
     try:
         xml临时.write(xml内容)
         xml临时.close()
         返回码, 输出 = _运行schtasks(
-            ["/create", "/tn", 任务名, "/xml", xml临时.name, "/f"])
+            ["/create", "/tn", 定时任务名, "/xml", xml临时.name, "/f"])
         if 返回码 == 0:
-            return True, "已设置自启动（登录、联网、休眠唤醒和解锁时自动静默登录）"
-
-        # 普通权限失败：多为 V1.3 旧任务（管理员创建）阻挡，提权一次性替换
-        脚本 = 'schtasks /delete /tn "{0}" /f\nschtasks /create /tn "{0}" /xml "{1}" /f\n'.format(
-            任务名, xml临时.name)
-        if _提权执行脚本(脚本) and _任务指向本程序():
-            return True, "已设置自启动（替换了旧版任务，如弹出确认框请允许）"
-        return False, "任务计划创建失败：{}".format(输出 or "未知错误")
+            return True, ""
+        # 普通权限失败时尝试提权一次性创建
+        脚本 = """schtasks /delete /tn "{0}" /f
+schtasks /create /tn "{0}" /xml "{1}" /f
+""".format(定时任务名, xml临时.name)
+        if _提权执行脚本(脚本) and _任务存在(定时任务名):
+            return True, ""
+        return False, 输出 or "未知错误"
     finally:
         try:
             os.unlink(xml临时.name)
@@ -263,15 +317,54 @@ def 设置自启动():
             pass
 
 
+def 设置自启动():
+    """创建自启动任务计划（事件触发）和定时检测任务计划（每 5 分钟），返回 (是否成功, 说明)。
+    直接以普通权限创建（/f 覆盖式，重复设置无副作用）；
+    若被 V1.3 管理员创建的旧任务阻挡，自动弹一次 UAC 完成替换。"""
+    命令, 参数 = _构建执行命令()
+    用户标识 = _当前用户标识()
+    xml内容 = _任务XML(命令, 参数, 用户标识)
+    xml临时 = tempfile.NamedTemporaryFile(
+        mode="w", suffix=".xml", delete=False, encoding="utf-16")
+    try:
+        xml临时.write(xml内容)
+        xml临时.close()
+        返回码, 输出 = _运行schtasks(
+            ["/create", "/tn", 任务名, "/xml", xml临时.name, "/f"])
+        提示 = "已设置自启动（登录、联网、唤醒时自动认证；每 5 分钟检测，掉线自动重连）"
+        if 返回码 != 0:
+            # 普通权限失败：多为 V1.3 旧任务（管理员创建）阻挡，提权一次性替换
+            脚本 = """schtasks /delete /tn "{0}" /f
+schtasks /create /tn "{0}" /xml "{1}" /f
+""".format(任务名, xml临时.name)
+            if _提权执行脚本(脚本) and _任务指向本程序():
+                提示 = "已设置自启动（替换了旧版任务，如弹出确认框请允许；每 5 分钟检测，掉线自动重连）"
+            else:
+                return False, "任务计划创建失败：{}".format(输出 or "未知错误")
+    finally:
+        try:
+            os.unlink(xml临时.name)
+        except OSError:
+            pass
+
+    成功, 定时输出 = _创建定时检测任务(命令, 用户标识)
+    if not 成功:
+        return False, "定时检测任务创建失败：{}".format(定时输出 or "未知错误")
+    return True, 提示
+
+
 def 取消自启动():
-    """删除自启动任务计划（含 V1.3 遗留），并清理注册表启动项，返回 (是否成功, 说明)"""
+    """删除自启动任务计划（含定时检测与 V1.3 遗留），并清理注册表启动项，返回 (是否成功, 说明)"""
     _清理旧版注册表项()
     返回码, 输出 = _运行schtasks(["/delete", "/tn", 任务名, "/f"])
-    if 返回码 == 0:
+    _运行schtasks(["/delete", "/tn", 定时任务名, "/f"])
+    if not _任务存在() and not _任务存在(定时任务名):
         return True, "已取消自启动"
     # 普通权限删不掉（V1.3 管理员任务）→ 提权删除
-    脚本 = 'schtasks /delete /tn "{}" /f\n'.format(任务名)
-    if _提权执行脚本(脚本) and not _任务存在():
+    脚本 = """schtasks /delete /tn "{0}" /f
+schtasks /delete /tn "{1}" /f
+""".format(任务名, 定时任务名)
+    if _提权执行脚本(脚本) and not _任务存在() and not _任务存在(定时任务名):
         return True, "已取消自启动（如弹出确认框请允许）"
     return False, "任务计划不存在或删除失败：{}".format(输出 or "未知错误")
 
