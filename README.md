@@ -119,7 +119,7 @@ pyinstaller --onefile --windowed --name 校园网登录器 --icon 软件图标.i
 
 ## 相关链接
 
-- 电脑版仓库：https://github.com/Agoin-314260/HSTC-campus-login
+- 电脑版仓库：https://github.com/Agoin-314260/HSTC-Campus-Login-and-ScholarTools
 - 手机版仓库（Android）：https://github.com/Agoin-314260/HSTC-ScholarTools
 - 韩山师范学院官网：https://www.hstc.edu.cn/
 - 学术资源导航门户：https://scholar.edu.cn/

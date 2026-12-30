@@ -47,7 +47,7 @@ _分隔色 = ("#E5E5EA", "#3A3A3C")
 _白 = ("#FFFFFF", "#FFFFFF")
 
 # 开源仓库与问题反馈地址
-_开源地址 = "https://github.com/Agoin-314260/HSTC-campus-login"
+_开源地址 = "https://github.com/Agoin-314260/HSTC-Campus-Login-and-ScholarTools"
 _反馈地址 = _开源地址 + "/issues"
 # 手机版（Android）仓库地址
 _手机版地址 = "https://github.com/Agoin-314260/HSTC-ScholarTools"
@@ -332,8 +332,8 @@ class 登录界面:
         反馈链接.bind("<Button-1>", lambda 事件: webbrowser.open(_反馈地址))
 
         开源链接 = ctk.CTkLabel(
-            链接列, text="开源地址：github.com/Agoin-314260/HSTC-campus-login",
-            text_color=_主蓝, cursor="hand2", anchor="w",
+            链接列, text="开源地址：github.com/Agoin-314260/HSTC-Campus-Login-and-ScholarTools",
+            text_color=_主蓝, cursor="hand2", anchor="w", justify="left", wraplength=290,
             font=("Microsoft YaHei UI", 9, "underline"))
         开源链接.pack(anchor="w", pady=(4, 0))
         开源链接.bind("<Button-1>", lambda 事件: webbrowser.open(_开源地址))
