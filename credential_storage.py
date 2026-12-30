@@ -21,6 +21,9 @@ from base64 import b64decode
 # 注册表存储位置（当前用户）
 _注册表路径 = r"Software\校园网登录器"
 _凭证值名 = "凭证"
+_VPN密码值名 = "VPN密码"
+_自启动模式值名 = "自启动模式"
+_外观模式值名 = "外观模式"
 
 # DPAPI 附加熵：即使其他程序也调用 DPAPI，不知道这串熵也无法解密本程序的凭证
 _应用熵 = b"HSTC-Campus-Login-v2.0"
@@ -187,6 +190,88 @@ def 迁移旧凭证():
         return 账号, 密码
     except Exception:
         return None
+
+
+# ===== VPN 认证（Panabit）密码存储：与校园网密码分开保存，同样 DPAPI 加密 =====
+
+def _写入VPN注册表(账号, 密码):
+    """加密 VPN 认证密码并写入当前用户注册表（账号一并保存，便于校验账号是否一致）"""
+    明文 = json.dumps({"账号": 账号, "密码": 密码}, ensure_ascii=False).encode("utf-8")
+    密文 = _DPAPI加密(明文)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _注册表路径) as 键:
+        winreg.SetValueEx(键, _VPN密码值名, 0, winreg.REG_BINARY, 密文)
+
+
+def VPN凭证已存在():
+    """判断是否已保存过 VPN 认证密码"""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _注册表路径) as 键:
+            winreg.QueryValueEx(键, _VPN密码值名)
+        return True
+    except OSError:
+        return False
+
+
+def 保存VPN凭证(账号, 密码):
+    """加密保存 VPN 认证密码（注册表存储，磁盘不产生文件）"""
+    _写入VPN注册表(账号, 密码)
+
+
+def 读取VPN凭证():
+    """读取 VPN 认证凭证，返回 (账号, 密码)；未保存或损坏返回 None"""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _注册表路径) as 键:
+            密文, _ = winreg.QueryValueEx(键, _VPN密码值名)
+        数据 = json.loads(_DPAPI解密(bytes(密文)).decode("utf-8"))
+        return 数据["账号"], 数据["密码"]
+    except Exception:
+        return None
+
+
+# ===== 自启动方式 / 外观模式（注册表明文保存，非敏感配置） =====
+
+_自启动模式取值 = ("manual", "campus", "vpn", "both")
+_外观模式取值 = ("system", "light", "dark")
+
+
+def 保存自启动模式(模式):
+    """保存自启动方式：both=两者都 / campus=仅校园网 / vpn=仅 VPN / manual=手动"""
+    if 模式 not in _自启动模式取值:
+        模式 = "both"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _注册表路径) as 键:
+        winreg.SetValueEx(键, _自启动模式值名, 0, winreg.REG_SZ, 模式)
+
+
+def 读取自启动模式():
+    """读取自启动方式，未保存或无效时默认 both（两者都）"""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _注册表路径) as 键:
+            值, _ = winreg.QueryValueEx(键, _自启动模式值名)
+        if 值 in _自启动模式取值:
+            return 值
+    except Exception:
+        pass
+    return "both"
+
+
+def 保存外观模式(模式):
+    """保存外观模式：system=跟随系统 / light=浅色 / dark=深色"""
+    if 模式 not in _外观模式取值:
+        模式 = "system"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _注册表路径) as 键:
+        winreg.SetValueEx(键, _外观模式值名, 0, winreg.REG_SZ, 模式)
+
+
+def 读取外观模式():
+    """读取外观模式，未保存或无效时默认 system（跟随系统）"""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _注册表路径) as 键:
+            值, _ = winreg.QueryValueEx(键, _外观模式值名)
+        if 值 in _外观模式取值:
+            return 值
+    except Exception:
+        pass
+    return "system"
 
 
 if __name__ == "__main__":
