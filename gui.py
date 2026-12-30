@@ -50,7 +50,7 @@ _白 = ("#FFFFFF", "#FFFFFF")
 _开源地址 = "https://github.com/Agoin-314260/HSTC-Campus-Login-and-ScholarTools"
 _反馈地址 = _开源地址 + "/issues"
 # 手机版（Android）仓库地址
-_手机版地址 = "https://github.com/Agoin-314260/HSTC-ScholarTools"
+_手机版地址 = "https://github.com/Agoin-314260/HSTC-Android-Login-and-ScholarTools"
 
 # 外观模式 → CustomTkinter 取值 / 按钮显示名
 _外观映射 = {"system": "System", "light": "Light", "dark": "Dark"}

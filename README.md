@@ -2,7 +2,7 @@
 
 韩山师范学院校园网自动登录 + VPN 认证（Panabit）工具。单文件 exe，开机/联网自动认证，账号密码用 Windows DPAPI 加密保存在本机注册表——不落盘、不上传、换电脑解不开。
 
-> 手机版（Android 免 root）已发布：[Agoin-314260/HSTC-ScholarTools](https://github.com/Agoin-314260/HSTC-ScholarTools)（校园网登录 + Panabit VPN 认证 + Scholar DNS 分流）。
+> 手机版（Android 免 root）已发布：[Agoin-314260/HSTC-Android-Login-and-ScholarTools](https://github.com/Agoin-314260/HSTC-Android-Login-and-ScholarTools)（校园网登录 + Panabit VPN 认证 + Scholar DNS 分流）。
 
 ## 功能
 
@@ -120,7 +120,7 @@ pyinstaller --onefile --windowed --name 校园网登录器 --icon 软件图标.i
 ## 相关链接
 
 - 电脑版仓库：https://github.com/Agoin-314260/HSTC-Campus-Login-and-ScholarTools
-- 手机版仓库（Android）：https://github.com/Agoin-314260/HSTC-ScholarTools
+- 手机版仓库（Android）：https://github.com/Agoin-314260/HSTC-Android-Login-and-ScholarTools
 - 韩山师范学院官网：https://www.hstc.edu.cn/
 - 学术资源导航门户：https://scholar.edu.cn/
 - ScholarTool 官方使用说明：https://scholartool.scholar.edu.cn/
