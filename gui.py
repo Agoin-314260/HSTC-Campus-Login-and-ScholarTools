@@ -284,7 +284,7 @@ class 登录界面:
                                          font=("Microsoft YaHei UI", 11))
         self.自启状态标签.pack(side="right")
 
-        ctk.CTkLabel(内容3, text="开机/联网/唤醒自动认证，每 5 分钟检测掉线；手动仅保存",
+        ctk.CTkLabel(内容3, text="开机/联网/唤醒自动认证，每 10 分钟静默重连；手动仅保存",
                      text_color=_次文字色, anchor="w", height=18,
                      font=("Microsoft YaHei UI", 10)).pack(fill="x", pady=(2, 0))
 

@@ -128,7 +128,7 @@ def _任务XML(命令, 参数, 用户标识):
     <Hidden>false</Hidden>
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>false</WakeToRun>
-    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+    <ExecutionTimeLimit>PT10M</ExecutionTimeLimit>
     <Priority>7</Priority>
     <RestartOnFailure>
       <Interval>PT1M</Interval>
@@ -150,18 +150,18 @@ def _任务XML(命令, 参数, 用户标识):
 
 
 def _定时任务XML(命令, 参数, 用户标识):
-    """生成每 5 分钟重复触发的定时检测任务 XML：
+    """生成每 10 分钟重复触发的定时检测任务 XML：
     静默探测，在线不弹通知，掉线时自动重新认证；普通权限运行，不占后台。"""
     用户段 = "<UserId>{}</UserId>".format(用户标识) if 用户标识 else ""
     xml = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>校园网/VPN 掉线自动重连：每 5 分钟静默检测，在线不打扰，掉线自动重新认证</Description>
+    <Description>校园网/VPN 掉线自动重连：每 10 分钟静默检测，在线不打扰，掉线自动重新认证</Description>
   </RegistrationInfo>
   <Triggers>
     <TimeTrigger>
       <Repetition>
-        <Interval>PT5M</Interval>
+        <Interval>PT10M</Interval>
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
       <StartBoundary>2020-01-01T00:00:00</StartBoundary>
@@ -291,7 +291,7 @@ def _清理旧版注册表项():
 
 
 def _创建定时检测任务(命令, 用户标识):
-    """创建每 5 分钟静默检测的任务计划，返回 (成功, 输出)"""
+    """创建每 10 分钟静默检测的任务计划，返回 (成功, 输出)"""
     参数 = "--silent --periodic"
     xml内容 = _定时任务XML(命令, 参数, 用户标识)
     xml临时 = tempfile.NamedTemporaryFile(
@@ -318,7 +318,7 @@ schtasks /create /tn "{0}" /xml "{1}" /f
 
 
 def 设置自启动():
-    """创建自启动任务计划（事件触发）和定时检测任务计划（每 5 分钟），返回 (是否成功, 说明)。
+    """创建自启动任务计划（事件触发）和定时检测任务计划（每 10 分钟），返回 (是否成功, 说明)。
     直接以普通权限创建（/f 覆盖式，重复设置无副作用）；
     若被 V1.3 管理员创建的旧任务阻挡，自动弹一次 UAC 完成替换。"""
     命令, 参数 = _构建执行命令()
@@ -331,14 +331,14 @@ def 设置自启动():
         xml临时.close()
         返回码, 输出 = _运行schtasks(
             ["/create", "/tn", 任务名, "/xml", xml临时.name, "/f"])
-        提示 = "已设置自启动（登录、联网、唤醒时自动认证；每 5 分钟检测，掉线自动重连）"
+        提示 = "已设置自启动（登录、联网、唤醒时自动认证；每 10 分钟检测，掉线自动重连）"
         if 返回码 != 0:
             # 普通权限失败：多为 V1.3 旧任务（管理员创建）阻挡，提权一次性替换
             脚本 = """schtasks /delete /tn "{0}" /f
 schtasks /create /tn "{0}" /xml "{1}" /f
 """.format(任务名, xml临时.name)
             if _提权执行脚本(脚本) and _任务指向本程序():
-                提示 = "已设置自启动（替换了旧版任务，如弹出确认框请允许；每 5 分钟检测，掉线自动重连）"
+                提示 = "已设置自启动（替换了旧版任务，如弹出确认框请允许；每 10 分钟检测，掉线自动重连）"
             else:
                 return False, "任务计划创建失败：{}".format(输出 or "未知错误")
     finally:
