@@ -27,7 +27,14 @@ from Crypto.Cipher import AES
 失败 = "失败"
 
 _BASE = "http://rz1.hstc.edu.cn"
-_检测地址 = "http://doh.scholar.work/"
+# 明文 HTTP 探测地址（逐个尝试）：未认证时被网关 302 到 rz1 并带上会话参数；
+# 若某个地址连接被重置/超时（例如 doh.scholar.work 关闭 80 端口），换下一个继续探测
+_检测地址列表 = [
+    "http://doh.scholar.work/",
+    "http://connect.rom.miui.com/generate_204",
+    "http://www.msftconnecttest.com/connecttest.txt",
+    "http://captive.apple.com/hotspot-detect.html",
+]
 _AES密钥 = b"Panabit@1024_key"
 _请求头 = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -71,22 +78,34 @@ def 登录(账号, 密码):
     会话.headers.update(_请求头)
 
     # 1. 探测网关是否拦截：未通过认证时会 302 到 rz1；已通过则不再跳转
-    try:
-        探测 = 会话.get(_检测地址, timeout=5, allow_redirects=False)
-    except requests.exceptions.Timeout:
-        return 失败, "请求超时，请确认已连接校园网后重试"
-    except requests.exceptions.RequestException as 错误:
-        return 失败, "无法访问认证检测地址：{}".format(错误)
-
     局域网IP = ""
     客户端MAC = ""
     虚拟局域网 = ""
-    if 探测.status_code in (301, 302, 303, 307, 308):
-        局域网IP, 客户端MAC, 虚拟局域网 = _从重定向取参数(探测.headers.get("Location", ""))
-    if not 局域网IP or not 客户端MAC:
-        # 没有出现网关 302 跳转（或缺少会话参数）：说明当前已通过认证，
-        # 直接返回已在线，避免用空 MAC 重复登录反而把已有会话顶掉
-        return 已在线, "VPN 认证已在线，无需重复登录"
+    出现跳转 = False
+    有响应 = False
+    for 地址 in _检测地址列表:
+        try:
+            探测 = 会话.get(地址, timeout=5, allow_redirects=False)
+        except requests.exceptions.Timeout:
+            continue
+        except requests.exceptions.RequestException:
+            continue
+        有响应 = True
+        if 探测.status_code in (301, 302, 303, 307, 308):
+            局域网IP, 客户端MAC, 虚拟局域网 = _从重定向取参数(探测.headers.get("Location", ""))
+            if 局域网IP and 客户端MAC:
+                出现跳转 = True
+                break
+            # 有跳转但没带会话参数（可能是别的跳转），继续试下一个探测地址
+            continue
+        # 正常响应（200/204 等）：未被网关拦截，说明已通过认证
+        break
+    if not 出现跳转:
+        if 有响应:
+            # 没有出现网关 302 跳转（或缺少会话参数）：说明当前已通过认证，
+            # 直接返回已在线，避免用空 MAC 重复登录反而把已有会话顶掉
+            return 已在线, "VPN 认证已在线，无需重复登录"
+        return 失败, "无法访问认证检测页，请确认已连接校园网（WiFi / 网线）后重试"
 
     # 2. 读取认证策略（认证方式 auth1 与网关识别到的来源 IP）
     try:
@@ -99,8 +118,8 @@ def 登录(账号, 密码):
         策略文本 = 策略响应.content.decode("gbk", errors="replace")
     except requests.exceptions.Timeout:
         return 失败, "请求超时，请确认已连接校园网后重试"
-    except requests.exceptions.RequestException as 错误:
-        return 失败, "无法连接认证网关 rz1.hstc.edu.cn：{}".format(错误)
+    except requests.exceptions.RequestException:
+        return 失败, "无法连接 VPN 认证网关 rz1.hstc.edu.cn，请确认已连接校园网后重试"
 
     认证方式 = "panabit"
     匹配 = _AUTH1.search(策略文本)
@@ -131,8 +150,8 @@ def 登录(账号, 密码):
         响应文本 = 响应.content.decode("gbk", errors="replace")
     except requests.exceptions.Timeout:
         return 失败, "请求超时，请确认已连接校园网后重试"
-    except requests.exceptions.RequestException as 错误:
-        return 失败, "认证请求失败：{}".format(错误)
+    except requests.exceptions.RequestException:
+        return 失败, "VPN 认证请求失败，请确认已连接校园网后重试"
 
     # 4. 解析结果
     返回码 = None
