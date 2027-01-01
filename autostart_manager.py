@@ -13,6 +13,9 @@
   现改用任务计划原生的 SessionUnlock 触发器（普通权限，锁屏解锁即触发）
 - RunLevel 降为 LeastPrivilege，普通用户权限即可设置，不再要求右键管理员运行
 - 执行命令带 --silent 参数，静默登录完成即退出，不弹窗口不占后台
+- 每 10 分钟的定时检测由随包内置的轻量原生检测器（校园网检测器.exe）完成：
+  在线时仅做一次毫秒级 HTTP 探测即退出，不启动主程序、无控制台窗口、极低占用；
+  只有检测到被网关劫持/认证掉线时才隐藏启动主程序重新认证
 - 登录失败（退出码非 0）时任务计划每分钟自动重试，最多 3 次
 - 兼容 V1.3 升级：旧任务是管理员权限创建的，普通权限覆盖不了时，
   自动弹一次 UAC 提权完成"删旧建新"，之后的管理不再需要提权
@@ -20,12 +23,14 @@
 """
 import os
 import sys
+import shutil
 import winreg
 import tempfile
 import subprocess
 
 任务名 = "校园网自动登录"
 定时任务名 = "校园网自动检测"
+检测器文件名 = "校园网检测器.exe"
 
 # 旧版 V1.3 写入注册表 Run 键的启动项名称
 _旧版注册表项名 = "校园网.exe"
@@ -36,6 +41,7 @@ def _运行schtasks(参数列表):
     结果 = subprocess.run(
         ["schtasks"] + 参数列表,
         capture_output=True, text=True, encoding="gbk", errors="ignore",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     输出 = (结果.stdout or "") + (结果.stderr or "")
     return 结果.returncode, 输出.strip()
@@ -156,7 +162,7 @@ def _定时任务XML(命令, 参数, 用户标识):
     xml = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>校园网/VPN 掉线自动重连：每 10 分钟静默检测，在线不打扰，掉线自动重新认证</Description>
+    <Description>校园网/VPN 掉线自动重连：每 10 分钟由轻量检测器探测（无窗口、极低占用），在线不启动主程序，掉线才后台重新认证</Description>
   </RegistrationInfo>
   <Triggers>
     <TimeTrigger>
@@ -189,8 +195,8 @@ def _定时任务XML(命令, 参数, 用户标识):
     <Hidden>false</Hidden>
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>false</WakeToRun>
-    <ExecutionTimeLimit>PT2M</ExecutionTimeLimit>
-    <Priority>7</Priority>
+    <ExecutionTimeLimit>PT1M</ExecutionTimeLimit>
+    <Priority>9</Priority>
   </Settings>
   <Actions Context="Author">
     <Exec>
@@ -217,6 +223,45 @@ def _构建执行命令(额外参数=""):
     return 解释器, 参数
 
 
+def _检测器目标路径():
+    """轻量检测器释放位置（随主程序打包，首次设置自启动时释放到本机用户目录）"""
+    基础 = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(基础, "校园网登录器", 检测器文件名)
+
+
+def _准备检测器():
+    """把随主程序打包的轻量检测器写到 %LOCALAPPDATA%\校园网登录器\校园网检测器.exe。
+    找不到检测器（源码运行且未编译）返回 None，调用方回退到主程序定时模式。"""
+    if getattr(sys, "frozen", False):
+        源 = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)), 检测器文件名)
+    else:
+        源 = os.path.join(os.path.dirname(os.path.abspath(__file__)), 检测器文件名)
+    if not os.path.exists(源):
+        return None
+    try:
+        目标 = _检测器目标路径()
+        os.makedirs(os.path.dirname(目标), exist_ok=True)
+        需要写入 = True
+        if os.path.exists(目标) and os.path.getsize(目标) == os.path.getsize(源):
+            with open(源, "rb") as f1, open(目标, "rb") as f2:
+                需要写入 = f1.read() != f2.read()
+        if 需要写入:
+            shutil.copyfile(源, 目标)
+        return 目标
+    except Exception:
+        return None
+
+
+def _构建定时执行命令():
+    """定时检测任务的执行命令：优先用轻量检测器（在线时不启动主程序、零窗口、极低占用），
+    检测器缺失时回退为主程序 --silent --periodic。返回 (命令, 参数)。"""
+    if getattr(sys, "frozen", False):
+        检测器 = _准备检测器()
+        if 检测器:
+            return 检测器, '"{}"'.format(sys.executable)
+    return _构建执行命令("--periodic")
+
+
 def _任务存在(名称=任务名):
     """任务计划是否存在（不区分新旧版本）"""
     try:
@@ -233,7 +278,8 @@ def _任务指向本程序():
     命令, _ = _构建执行命令()
     try:
         结果 = subprocess.run(
-            ["schtasks", "/query", "/tn", 任务名, "/xml"], capture_output=True)
+            ["schtasks", "/query", "/tn", 任务名, "/xml"], capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if 结果.returncode != 0:
             return False
         原始 = 结果.stdout
@@ -263,7 +309,8 @@ def _提权执行脚本(脚本内容):
         ).format(ps1.name)
         结果 = subprocess.run(
             ["powershell", "-NoProfile", "-Command", 启动命令],
-            capture_output=True, timeout=180)
+            capture_output=True, timeout=180,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return 结果.returncode == 0
     except Exception:
         return False
@@ -290,9 +337,8 @@ def _清理旧版注册表项():
         pass
 
 
-def _创建定时检测任务(命令, 用户标识):
+def _创建定时检测任务(命令, 参数, 用户标识):
     """创建每 10 分钟静默检测的任务计划，返回 (成功, 输出)"""
-    参数 = "--silent --periodic"
     xml内容 = _定时任务XML(命令, 参数, 用户标识)
     xml临时 = tempfile.NamedTemporaryFile(
         mode="w", suffix=".xml", delete=False, encoding="utf-16")
@@ -347,7 +393,8 @@ schtasks /create /tn "{0}" /xml "{1}" /f
         except OSError:
             pass
 
-    成功, 定时输出 = _创建定时检测任务(命令, 用户标识)
+    定时命令, 定时参数 = _构建定时执行命令()
+    成功, 定时输出 = _创建定时检测任务(定时命令, 定时参数, 用户标识)
     if not 成功:
         return False, "定时检测任务创建失败：{}".format(定时输出 or "未知错误")
     return True, 提示

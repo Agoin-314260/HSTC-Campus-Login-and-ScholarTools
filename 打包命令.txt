@@ -3,8 +3,12 @@
 1. 安装依赖：
    pip install -r requirements.txt
 
-2. 打包为单个 exe（赞赏码.jpg、通知图标.png、软件图标.ico 打包进 exe，软件图标.ico 同时作为 exe 应用图标）：
-   pyinstaller --onefile --windowed --name 校园网登录器 --icon 软件图标.ico --add-data "赞赏码.jpg;." --add-data "通知图标.png;." --add-data "软件图标.ico;." main.py
+0. 先编译轻量定时检测器（需要 Rust 工具链，rustc 1.60+；纯标准库无第三方依赖）：
+   rustc -O -C strip=symbols -o 校园网检测器.exe 检测器.rs
+   （定时任务每 10 分钟调用它做毫秒级探测：在线直接退出、不启动主程序、无控制台窗口；掉线才隐藏启动主程序）
+
+2. 打包为单个 exe（赞赏码.jpg、通知图标.png、软件图标.ico、校园网检测器.exe 打包进 exe，软件图标.ico 同时作为 exe 应用图标）：
+   pyinstaller --onefile --windowed --name 校园网登录器 --icon 软件图标.ico --add-data "赞赏码.jpg;." --add-data "通知图标.png;." --add-data "软件图标.ico;." --add-data "校园网检测器.exe;." main.py
 
 3. 打包产物在 dist\校园网登录器.exe，把它单独复制到任意文件夹即可使用
    （账号密码加密保存在当前用户注册表里，磁盘上不会产生任何凭证文件）
@@ -12,4 +16,5 @@
 说明：
 - 双击 exe                      = 打开图形界面
 - exe --silent                  = 事件触发静默登录（校园网自动登录任务使用，登录完自动退出，不占后台，全程不弹通知）
-- exe --silent --periodic       = 定时静默检测（校园网自动检测任务使用，每 10 分钟一次，完全静默零通知，掉线自动重连，退出码恒为 0）
+- exe --silent --periodic       = 定时静默检测（检测器判定掉线后由定时任务隐藏调用，完全静默零通知，掉线自动重连，退出码恒为 0）
+- 校园网检测器.exe "主程序exe路径" = 每 10 分钟定时任务直接调用（随主程序打包，设置自启动时释放到 %LOCALAPPDATA%\校园网登录器）

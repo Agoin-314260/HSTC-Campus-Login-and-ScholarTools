@@ -3,6 +3,7 @@
 build/
 dist/
 *.spec
+校园网检测器.exe
 
 # 凭证与密钥文件（严禁提交）
 凭证.dat

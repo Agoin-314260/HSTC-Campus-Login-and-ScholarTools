@@ -88,6 +88,7 @@ def 获取网关IP():
         结果 = subprocess.run(
             ["route", "print", "0.0.0.0"],
             capture_output=True, text=True, encoding="gbk", errors="ignore",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         for 行 in 结果.stdout.splitlines():
             字段 = 行.split()
